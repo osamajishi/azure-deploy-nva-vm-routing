@@ -1,78 +1,60 @@
-# Deploy an NVA and Set Up Virtual Machines
+# Deploying a Network Virtual Appliance with IP Forwarding
 
-This project demonstrates deploying an Ubuntu 22.04 Linux Virtual Machine as a Network Virtual Appliance (NVA) inside a DMZ subnet using Azure CLI, and configuring kernel-level IP forwarding to route traffic between virtual network subnets.
+## Objective
 
----
+Deploy an Ubuntu virtual machine as a Network Virtual Appliance (NVA) in a DMZ subnet using Azure CLI and enable IP forwarding so it can route traffic between virtual network subnets.
 
-## Lab Architecture & Parameters
-* **Resource Group:** `lab-11572-2297488-bfb2308c`
-* **NVA Name:** `nva`
-* **Operating System:** Ubuntu Server 22.04 LTS Gen 2
-* **VM Size:** Standard_B2s (2 vCPUs, 4 GiB memory)
-* **Virtual Network / Subnet:** `vnet` (10.0.0.0/16) / `dmzsubnet` (10.0.0.0/24)
-* **NVA Private IP:** 10.0.0.4
-* **NVA Public IP:** 172.191.145.62
-* **Azure NIC IP Forwarding:** Enabled (`enableIPForwarding: true`)
-* **Kernel Forwarding:** `net.ipv4.ip_forward = 1`
+## Resources Created
 
----
+- Virtual machine `nva`, Ubuntu Server 22.04 LTS Gen 2, Standard B2s, East US
+- Virtual network `vnet` (`10.0.0.0/16`) with subnet `dmzsubnet` (`10.0.0.0/24`)
+- Private IP address `10.0.0.4` and public IP address `172.191.145.62`
+- Network interface `nvaVMNic` with IP forwarding enabled
+- Network security group `nvaNSG` allowing inbound SSH on TCP 22
+- Public IP resource `nvaPublicIP` and OS disk `nva_disk1`
 
-## 1. Deploy the NVA Virtual Machine
-The NVA instance is provisioned into the `dmzsubnet` of `vnet` using the Azure CLI:
+## Implementation
 
-az vm create \
-  --resource-group "lab-11572-2297488-bfb2308c" \
-  --name nva \
-  --vnet-name vnet \
-  --subnet dmzsubnet \
-  --image Ubuntu2204 \
-  --size Standard_B2s \
-  --admin-username azureuser \
-  --admin-password <password>
+### 1. Deploy the NVA virtual machine
 
-![Deploy NVA VM](Deploy-the-network-virtual-appliance.png)
+Created `nva` with `az vm create` in the `dmzsubnet` subnet of `vnet`, using the Ubuntu2204 image and Standard B2s size.
 
----
+![Deploy NVA virtual machine](images/01-deploy-nva-virtual-machine.png)
 
-## 2. Identify Network Interface & Public IP
-Retrieved the Network Interface ID to configure IP forwarding, as well as the public IP assigned to the appliance:
+### 2. Query the network interface
 
-NICID=$(az vm nic list --resource-group "lab-11572-2297488-bfb2308c" --vm-name nva --query "[].{id:id}" --output tsv)
-echo $NICID
+Retrieved the network interface ID of `nva` with `az vm nic list` to configure IP forwarding on the Azure network interface.
 
-![Query NIC ID](Enable-IP-forwarding-for-the-Azure-network-interface.png)
+![Query network interface ID](images/02-query-network-interface-id.png)
 
-NVAIP="$(az vm list-ip-addresses --resource-group "lab-11572-2297488-bfb2308c" --name nva --query "[].virtualMachine.network.publicIpAddresses[*].ipAddress" --output tsv)"
+### 3. Query the public IP address
 
-![Query NVA Public IP](Enable-IP-forwarding-in-the-appliance.png)
+Retrieved the public IP address assigned to `nva` with `az vm list-ip-addresses`.
 
----
+![Query NVA public IP](images/03-query-nva-public-ip.png)
 
-## 3. Enable In-Guest Kernel IP Forwarding
-Connected to the NVA remotely using SSH through Azure Cloud Shell to enable packet forwarding directly in the Linux kernel via `sysctl`:
+### 4. Enable IP forwarding in the appliance
 
-ssh -t -o StrictHostKeyChecking=no azureuser@$NVAIP 'sudo sysctl -w net.ipv4.ip_forward=1; exit;'
+Connected to the NVA over SSH from Azure Cloud Shell and enabled kernel packet forwarding with `sudo sysctl -w net.ipv4.ip_forward=1`.
 
-![Execute IP Forward Command](enable-IP-forwarding-within-the-NVA.png)
+![Enable IP forwarding over SSH](images/04-enable-ip-forwarding-ssh.png)
 
-Confirmed that `net.ipv4.ip_forward = 1` was successfully applied to the network stack:
+### 5. Review the deployed resources
 
-![Verify IP Forwarding Output](validation.png)
+Reviewed the resource group to confirm the virtual machine, disk, network security group, public IP address, network interface, and virtual network were created in East US.
 
----
+![Resource group resources](images/05-resource-group-resources.png)
 
-## 4. Verify Provisioned Infrastructure
-Verified in the Azure Portal that all supporting infrastructure components were provisioned in `lab-11572-2297488-bfb2308c`:
-* **nva:** Ubuntu virtual machine appliance
-* **nva_disk1:** 30 GB Premium SSD OS disk
-* **nvaNSG:** Security group allowing inbound SSH (TCP 22)
-* **nvaPublicIP:** Standard regional static public IP (`172.191.145.62`)
-* **nvaVMNic:** Network interface with IP forwarding enabled
-* **vnet:** Virtual network containing `dmzsubnet`
+## Validation
 
-![Resource Group Resources](resources.png)
+The SSH session returned `net.ipv4.ip_forward = 1` and the connection to `172.191.145.62` closed cleanly, confirming IP forwarding was enabled inside the appliance.
 
----
+![Validate IP forwarding](images/06-validate-ip-forwarding.png)
 
-## 5. Deployment Artifacts
-* The exported ARM deployment template capturing the NVA VM, `nvaVMNic` with IP forwarding configuration, NSG, and virtual network is stored in `template.json`.
+## Key Learnings
+
+- Deploying a Linux virtual machine with Azure CLI
+- Placing a Network Virtual Appliance in a DMZ subnet
+- Querying network interface and public IP details with Azure CLI
+- Enabling IP forwarding on an Azure network interface
+- Enabling kernel IP forwarding with `sysctl`
